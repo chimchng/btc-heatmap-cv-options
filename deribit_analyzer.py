@@ -1,29 +1,31 @@
 import requests
 import pandas as pd
 
-DERIBIT_BASE = "https://deribit.com"
-OKX_BASE = "https://okx.com"
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
     "Accept": "application/json"
 }
 
 def get_btc_index_price():
-    """Fetches current BTC spot price from Deribit, falling back to Coinbase if geo-blocked."""
+    """Fetches current BTC spot price from Deribit, falling back to Coinbase."""
     try:
-        url = DERIBIT_BASE + "/get_index_price?index_name=btc_usd"
-        resp = requests.get(url, headers=HEADERS, timeout=8)
+        host = "https://deribit.com"
+        path = "/api/v2/public/get_index_price?index_name=btc_usd"
+        resp = requests.get(host + path, headers=HEADERS, timeout=8)
         resp.raise_for_status()
         return float(resp.json()["result"]["index_price"])
     except Exception:
-        cb = requests.get("https://coinbase.com", timeout=8).json()
+        host = "https://coinbase.com"
+        path = "/v2/prices/BTC-USD/spot"
+        cb = requests.get(host + path, headers=HEADERS, timeout=8).json()
         return float(cb["data"]["amount"])
 
 def get_options_chain():
-    """Fetches active BTC options OI from Deribit, falling back to OKX Options if geo-blocked."""
+    """Fetches active BTC options OI from Deribit, falling back to OKX Options."""
     try:
-        url = DERIBIT_BASE + "/get_book_summary_by_currency?currency=BTC&kind=option"
-        resp = requests.get(url, headers=HEADERS, timeout=8)
+        host = "https://deribit.com"
+        path = "/api/v2/public/get_book_summary_by_currency?currency=BTC&kind=option"
+        resp = requests.get(host + path, headers=HEADERS, timeout=8)
         resp.raise_for_status()
         data = []
         for item in resp.json()["result"]:
@@ -38,12 +40,11 @@ def get_options_chain():
                 })
         return pd.DataFrame(data)
     except Exception:
-        # Fallback to OKX Public Options API (works globally including US cloud servers)
-        okx_url = OKX_BASE + "/open-interest?instType=OPTION&uly=BTC-USD"
-        resp = requests.get(okx_url, headers=HEADERS, timeout=10).json()
+        host = "https://okx.com"
+        path = "/api/v5/public/open-interest?instType=OPTION&uly=BTC-USD"
+        resp = requests.get(host + path, headers=HEADERS, timeout=10).json()
         data = []
         for item in resp.get("data", []):
-            # Format: BTC-USD-261226-50000-C
             parts = item["instId"].split("-")
             if len(parts) == 5:
                 data.append({
@@ -57,6 +58,8 @@ def get_options_chain():
 
 def calculate_max_pain(df, target_expiry=None):
     """Calculates the Max Pain strike price for the highest-OI expiration date."""
+    if df.empty:
+        raise ValueError("Options chain data returned empty.")
     if not target_expiry:
         target_expiry = df.groupby("expiry")["oi"].sum().idxmax()
     
@@ -92,5 +95,5 @@ def estimate_net_gex_regime(df, spot_price):
     net_gex_score = (call_oi - put_oi) / (call_oi + put_oi + 1e-6)
     regime = "POSITIVE GAMMA (+GEX / Range-bound)" if net_gex_score > 0 else "NEGATIVE GAMMA (-GEX / Explosive)"
     return regime, round(net_gex_score, 3)
-    
-    
+       
+
