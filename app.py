@@ -3,56 +3,38 @@ import tempfile
 import os
 import cv2
 import numpy as np
-import requests
 from datetime import datetime, timezone, timedelta
+from deribit_analyzer import get_btc_index_price, get_options_chain, calculate_max_pain, estimate_net_gex_regime
 
-st.set_page_config(page_title="BTC Heatmap & Liquidity Radar", page_icon="📡", layout="centered")
+st.set_page_config(page_title="BTC 24h Liquidity & Options Radar", page_icon="📡", layout="centered")
 
-def fetch_live_spot_and_funding():
-    """Fetches BTC spot price and perpetual funding rate quickly with safe fallbacks."""
-    headers = {"User-Agent": "Mozilla/5.0"}
-    spot = None
-    funding_pct = None
+st.title("BTC 24h Predictor: Heatmap + Daily Options")
+st.markdown("Upload a **CoinGlass Liquidation Heatmap** image and calibrate the Y-axis to detect **liquidity sweeps** and **dealer hedging regimes**.")
 
-    # 1. Spot Price (Coinbase -> OKX fallback)
-    try:
-        cb_url = "https://coinbase.com" + "/v2/prices/BTC-USD/spot"
-        r = requests.get(cb_url, headers=headers, timeout=5).json()
-        spot = float(r["data"]["amount"])
-    except Exception:
-        try:
-            okx_spot_url = "https://okx.com" + "/api/v5/market/ticker?instId=BTC-USDT"
-            r = requests.get(okx_spot_url, headers=headers, timeout=5).json()
-            spot = float(r["data"][0]["last"])
-        except Exception:
-            spot = 50000.0
-
-    # 2. Live Funding Rate (OKX Perpetual Swap)
-    try:
-        okx_fr_url = "https://okx.com" + "/api/v5/public/funding-rate?instId=BTC-USDT-SWAP"
-        fr = requests.get(okx_fr_url, headers=headers, timeout=5).json()
-        if fr.get("data"):
-            funding_pct = float(fr["data"][0]["fundingRate"]) * 100.0
-    except Exception:
-        funding_pct = None
-
-    return spot, funding_pct
-
-st.title("BTC Liquidation Heatmap Radar")
-st.markdown("Upload a **CoinGlass Liquidation Heatmap** image and calibrate the Y-axis to measure **proximity-weighted liquidity magnets**.")
-
-uploaded_file = st.file_uploader("Select or drag & drop your heatmap screenshot (PNG / JPG)", type=["png", "jpg", "jpeg"])
+uploaded_file = st.file_uploader("Select or drag & drop your screenshot (PNG / JPG)", type=["png", "jpg", "jpeg"])
 
 if uploaded_file is not None:
     st.image(uploaded_file, caption="Uploaded Heatmap", use_container_width=True)
 
-    with st.spinner("Reading heatmap & live market data..."):
-        spot, funding_pct = fetch_live_spot_and_funding()
+    with st.spinner("Fetching live BTC spot & options chain..."):
+        spot = get_btc_index_price()
+        df_options = get_options_chain()
+        expiries = df_options.drop_duplicates("expiry")["expiry"].tolist()
 
     st.subheader("Y-Axis Price Calibration")
     c_top, c_bot = st.columns(2)
     price_top = c_top.number_input("Top Price on Chart ($)", value=float(round(spot * 1.15, -2)), step=500.0)
     price_bottom = c_bot.number_input("Bottom Price on Chart ($)", value=float(round(spot * 0.85, -2)), step=500.0)
+
+    nearest_exp = expiries[0]
+    mp_daily, _ = calculate_max_pain(df_options, nearest_exp, spot)
+    gex_regime, gex_score = estimate_net_gex_regime(df_options, spot)
+
+    now_utc = datetime.now(timezone.utc)
+    next_expiry_utc = now_utc.replace(hour=8, minute=0, second=0, microsecond=0)
+    if now_utc >= next_expiry_utc:
+        next_expiry_utc += timedelta(days=1)
+    hours_to_expiry = (next_expiry_utc - now_utc).total_seconds() / 3600.0
 
     if price_top <= price_bottom:
         st.error("Top Price must be greater than Bottom Price.")
@@ -65,11 +47,9 @@ if uploaded_file is not None:
             img = cv2.imread(tmp_path)
             height, width, _ = img.shape
             chart_crop = img[:, :int(width * 0.88)]
-            # Analyze rightmost 35% of the chart to capture full horizontal liquidity bands
             recent_slice = chart_crop[:, int(chart_crop.shape[1] * 0.65):]
 
             hsv = cv2.cvtColor(recent_slice, cv2.COLOR_BGR2HSV)
-            # Auto-detect Light Mode (Model 3) vs Dark Mode (Model 1/2)
             if np.median(hsv[:, :, 2]) > 170:
                 intensity_profile = np.mean(hsv[:, :, 1], axis=1)
             else:
@@ -116,12 +96,8 @@ if uploaded_file is not None:
             
             m1, m2, m3 = st.columns(3)
             m1.metric("BTC Spot Price", f"${spot:,.2f}")
-            m2.metric("Heatmap Gravity Bias", f"{imb:+.2f}")
-            if funding_pct is not None:
-                fr_label = "Shorts crowded" if funding_pct < 0 else ("Longs crowded" if funding_pct > 0.015 else "Neutral")
-                m3.metric("Live Funding Rate (8h)", f"{funding_pct:+.4f}%", delta=fr_label)
-            else:
-                m3.metric("Live Funding Rate", "N/A")
+            m2.metric(f"24h Max Pain ({hours_to_expiry:.1f}h left)", f"${mp_daily:,.0f}", delta=f"{mp_daily - spot:+,.0f}")
+            m3.metric("Heatmap Gravity Bias", f"{imb:+.2f}")
 
             st.subheader("Liquidity Targets (±6%) vs. Major Walls")
             c1, c2 = st.columns(2)
@@ -135,24 +111,33 @@ if uploaded_file is not None:
                 st.write(f"• Near Magnet: **${near_bot:,.0f}** (`{(near_bot - spot)/spot:+.2%}`)" if near_bot else "• Near Magnet: None within -6%")
                 st.write(f"• Major Wall: **${bot_wall:,.0f}** (`{(bot_wall - spot)/spot:+.2%}`)" if bot_wall else "• Major Wall: None")
 
-            # Clean Heatmap-first Verdict
+            st.write(f"• **Market Maker Regime (GEX):** {gex_regime} (`{gex_score}`)")
+
             if imb >= 0.08:
-                st.success(f"**BULLISH LIQUIDITY PULL (`{imb:+.2f}`):** Stronger nearby short liquidations above — upside sweep favored toward **${near_top:,.0f}**." if near_top else f"**BULLISH LIQUIDITY PULL (`{imb:+.2f}`):** Stronger liquidity concentration above spot.")
+                if gex_score < 0:
+                    st.success(f"**BULLISH LIQUIDITY SWEEP:** Higher liquidity pull above (`{imb:+.2f}`) + Negative Gamma (upside acceleration favored toward **${near_top:,.0f}**)." if near_top else f"**BULLISH LIQUIDITY SWEEP:** Higher liquidity pull above (`{imb:+.2f}`) + Negative Gamma.")
+                else:
+                    st.warning(f"**MODERATE BULLISH / RESISTANCE:** Liquidity favors upside (`{imb:+.2f}`), but Positive Gamma may slow breakout near **${near_top:,.0f}**." if near_top else f"**MODERATE BULLISH:** Liquidity favors upside (`{imb:+.2f}`).")
             elif imb <= -0.08:
-                st.error(f"**BEARISH LIQUIDITY PULL (`{imb:+.2f}`):** Stronger nearby long liquidations below — downside sweep favored toward **${near_bot:,.0f}**." if near_bot else f"**BEARISH LIQUIDITY PULL (`{imb:+.2f}`):** Stronger liquidity concentration below spot.")
+                if gex_score < 0:
+                    st.error(f"**BEARISH LIQUIDITY SWEEP:** Higher liquidity pull below (`{imb:+.2f}`) + Negative Gamma (downside sweep favored toward **${near_bot:,.0f}**)." if near_bot else f"**BEARISH LIQUIDITY SWEEP:** Higher liquidity pull below (`{imb:+.2f}`) + Negative Gamma.")
+                else:
+                    st.warning(f"**MODERATE BEARISH / SUPPORT:** Liquidity favors downside (`{imb:+.2f}`), but Positive Gamma may cushion drop near **${near_bot:,.0f}**." if near_bot else f"**MODERATE BEARISH:** Liquidity favors downside (`{imb:+.2f}`).")
             else:
-                st.info(f"**BALANCED HEATMAP (`{imb:+.2f}`):** Equal liquidity distribution above and below — expect range-bound action until new leverage builds.")
+                st.info(f"**BALANCED HEATMAP (`{imb:+.2f}`):** No clear liquidity edge above or below. Secondary reference: 24h Max Pain at **${mp_daily:,.0f}**.")
 
             st.divider()
             st.subheader("Daily Log (Copy & Paste for Backtest)")
             art_time = datetime.now(timezone(timedelta(hours=-3))).strftime("%Y-%m-%d %H:%M ART")
             n_top_str = f"{near_top:.0f}" if near_top else "None"
             n_bot_str = f"{near_bot:.0f}" if near_bot else "None"
-            fr_str = f"{funding_pct:+.4f}%" if funding_pct is not None else "N/A"
             
-            log_line = f"{art_time} | Spot: {spot:.2f} | Bias: {imb:+.2f} | FR: {fr_str} | Top: {n_top_str} | Bot: {n_bot_str}"
+            log_line = f"{art_time} | Spot: {spot:.2f} | MaxPain: {mp_daily:.0f} ({hours_to_expiry:.1f}h) | Bias: {imb:+.2f} | GEX: {gex_score:+.3f} | NearTop: {n_top_str} | NearBot: {n_bot_str}"
             st.code(log_line, language="text")
 
         finally:
             if os.path.exists(tmp_path):
                 os.remove(tmp_path)
+
+        
+          
