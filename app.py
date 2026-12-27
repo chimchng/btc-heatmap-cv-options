@@ -29,7 +29,7 @@ def get_session_and_rvol(symbol: str = "BTCUSDT") -> dict:
         session, session_weight = "London Session (Moderate)", 1.0
     else:
         session, session_weight = "Asia / Off-Hours (Range-Prone)", 0.8
-    url = "https://kraken.com"
+    url = "https://kraken.com" + "/0/public/OHLC"
     params = {"pair": "XBTUSD", "interval": 60}
     try:
         res = requests.get(url, params=params, timeout=5).json()["result"]["XXBTZUSD"]
@@ -184,5 +184,3 @@ if uploaded_file is not None:
         finally:
             if os.path.exists(tmp_path):
                 os.remove(tmp_path)
-
-      
