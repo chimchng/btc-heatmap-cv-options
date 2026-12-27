@@ -5,8 +5,8 @@ import re
 
 def extract_y_axis_scale(image_path, current_price, axis_width_ratio=0.14):
     """
-    Reads price labels from the right Y-axis, filtering out OCR digit-confusion
-    outliers using the live spot price (+/- 40% bounds) and robust median slope.
+    Reads price labels from the right Y-axis, strictly filtering out OCR digit errors
+    and timestamp artifacts so the chart scale stays physically accurate.
     """
     img = cv2.imread(image_path)
     if img is None:
@@ -14,8 +14,9 @@ def extract_y_axis_scale(image_path, current_price, axis_width_ratio=0.14):
 
     height, width, _ = img.shape
     
-    top_margin = int(height * 0.04)
-    bottom_margin = int(height * 0.95)
+    # Ignore top header (8%) and bottom date/time bar (10%)
+    top_margin = int(height * 0.08)
+    bottom_margin = int(height * 0.90)
     trimmed_img = img[top_margin:bottom_margin, :]
     
     t_height, t_width, _ = trimmed_img.shape
@@ -33,36 +34,38 @@ def extract_y_axis_scale(image_path, current_price, axis_width_ratio=0.14):
     custom_config = r'--oem 3 --psm 6 -c tessedit_char_whitelist=0123456789,.'
     data = pytesseract.image_to_data(thresh, config=custom_config, output_type=pytesseract.Output.DICT)
 
-    # Dynamic bounds: ignore any misread digit outside +/- 40% of live spot price
-    min_valid_price = current_price * 0.60
-    max_valid_price = current_price * 1.40
+    # Tighter realistic bounds (+/- 18% around live spot price)
+    min_valid_price = current_price * 0.82
+    max_valid_price = current_price * 1.18
 
     detected_points = []
     for i in range(len(data['text'])):
         text = data['text'][i].strip()
         conf = int(data['conf'][i])
-        if conf > 40 and text:
+        if conf > 45 and text:
             clean_text = text.replace(',', '')
             clean_text = re.sub(r'[^\d.]', '', clean_text)
             try:
                 price = float(clean_text)
-                if min_valid_price < price < max_valid_price:
+                # Keep only clean axis tick marks (multiples of 100) within +/- 18% of spot
+                if min_valid_price < price < max_valid_price and (price % 100 == 0):
                     y_center = (data['top'][i] + data['height'][i] / 2.0) / 3.0
                     detected_points.append((y_center, price))
             except ValueError:
                 continue
 
     if len(detected_points) < 2:
-        raise ValueError(f"Only detected {len(detected_points)} valid price labels near ${current_price:,.0f}.")
+        raise ValueError(f"Only detected {len(detected_points)} valid axis ticks near ${current_price:,.0f}. Try a slightly wider crop.")
 
-    # Sort top-to-bottom and use robust median slope to resist single-label OCR errors
     detected_points.sort(key=lambda x: x[0])
     slopes = []
     for i in range(len(detected_points)):
         for j in range(i + 1, len(detected_points)):
             dy = detected_points[j][0] - detected_points[i][0]
-            if dy > 20:  # ensure enough vertical separation
-                slopes.append((detected_points[j][1] - detected_points[i][1]) / dy)
+            if dy > 20:
+                s = (detected_points[j][1] - detected_points[i][1]) / dy
+                if s < 0:  # Price must strictly decrease as Y increases downward
+                    slopes.append(s)
 
     if not slopes:
         y_coords = np.array([p[0] for p in detected_points])
@@ -77,5 +80,4 @@ def extract_y_axis_scale(image_path, current_price, axis_width_ratio=0.14):
     price_bottom = slope * t_height + intercept
 
     return chart_crop, round(price_top, 2), round(price_bottom, 2), len(detected_points)
-   
-   
+
