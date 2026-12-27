@@ -3,17 +3,18 @@ import tempfile
 import os
 import cv2
 import numpy as np
+from datetime import datetime, timezone, timedelta
 from deribit_analyzer import get_btc_index_price, get_options_chain, calculate_max_pain, estimate_net_gex_regime
 
 st.set_page_config(page_title="BTC 24h Liquidity & Options Radar", page_icon="📡", layout="centered")
 
 st.title("BTC 24h Predictor: Heatmap + Daily Options")
-st.markdown("Upload a **24h CoinGlass Liquidation Heatmap** image and calibrate the Y-axis to measure **proximity-weighted intraday liquidity** against **24h Options Max Pain**.")
+st.markdown("Upload a **CoinGlass Liquidation Heatmap** image and calibrate the Y-axis to measure **proximity-weighted intraday liquidity** against **24h Options**.")
 
-uploaded_file = st.file_uploader("Select or drag & drop your 24h screenshot (PNG / JPG)", type=["png", "jpg", "jpeg"])
+uploaded_file = st.file_uploader("Select or drag & drop your screenshot (PNG / JPG)", type=["png", "jpg", "jpeg"])
 
 if uploaded_file is not None:
-    st.image(uploaded_file, caption="Uploaded 24h Heatmap", use_container_width=True)
+    st.image(uploaded_file, caption="Uploaded Heatmap", use_container_width=True)
 
     with st.spinner("Fetching live BTC spot & 24h options chain..."):
         spot = get_btc_index_price()
@@ -28,6 +29,13 @@ if uploaded_file is not None:
     nearest_exp = expiries[0]
     mp_daily, _ = calculate_max_pain(df_options, nearest_exp, spot)
     gex_regime, gex_score = estimate_net_gex_regime(df_options, spot)
+
+    # Calculate exact hours remaining until daily options settlement (08:00 UTC / 05:00 AM ART)
+    now_utc = datetime.now(timezone.utc)
+    next_expiry_utc = now_utc.replace(hour=8, minute=0, second=0, microsecond=0)
+    if now_utc >= next_expiry_utc:
+        next_expiry_utc += timedelta(days=1)
+    hours_to_expiry = (next_expiry_utc - now_utc).total_seconds() / 3600.0
 
     if price_top <= price_bottom:
         st.error("Top Price must be greater than Bottom Price.")
@@ -59,11 +67,9 @@ if uploaded_file is not None:
             for idx in hot_indices:
                 p = prices[idx]
                 dist_pct = abs(p - spot) / spot
-                # Ignore tiny noise right on top of current candle (< 0.3%)
                 if dist_pct < 0.003:
                     continue
                 
-                # Proximity-weighted intensity: closer liquidity exerts stronger pull
                 raw_weight = float(intensity_profile[idx]) ** 2
                 gravity_weight = raw_weight / (dist_pct + 0.01)
 
@@ -79,7 +85,6 @@ if uploaded_file is not None:
             above_zones = [z for z in hot_zones if z[0] > spot]
             below_zones = [z for z in hot_zones if z[0] <= spot]
 
-            # Strongest absolute walls vs. Closest intraday magnets (within +/- 6%)
             top_wall = max(above_zones, key=lambda x: x[1])[0] if above_zones else None
             bot_wall = max(below_zones, key=lambda x: x[1])[0] if below_zones else None
 
@@ -92,7 +97,7 @@ if uploaded_file is not None:
             
             m1, m2, m3 = st.columns(3)
             m1.metric("BTC Spot Price", f"${spot:,.2f}")
-            m2.metric(f"24h Max Pain ({nearest_exp})", f"${mp_daily:,.0f}", delta=f"{mp_daily - spot:+,.0f}")
+            m2.metric(f"24h Max Pain ({hours_to_expiry:.1f}h left)", f"${mp_daily:,.0f}", delta=f"{mp_daily - spot:+,.0f}")
             m3.metric("24h Gravity Bias", f"{imb:+.2f}")
 
             st.subheader("Intraday Targets (±6%) vs. Major Walls")
@@ -117,17 +122,28 @@ if uploaded_file is not None:
 
             st.write(f"• **Market Maker Regime (GEX):** {gex_regime} (`{gex_score}`)")
 
+            # Time-aware decision logic
             if imb > 0.20 and gex_score < 0:
-                st.success("**BULLISH 24H BIAS:** Stronger nearby liquidity above + Negative Gamma (upside sweep favored).")
+                st.success("**BULLISH INTRADAY BIAS:** Stronger nearby liquidity above + Negative Gamma (upside sweep favored).")
             elif imb < -0.20 and gex_score < 0:
-                st.error("**BEARISH 24H BIAS:** Stronger nearby liquidity below + Negative Gamma (downside sweep favored).")
+                st.error("**BEARISH INTRADAY BIAS:** Stronger nearby liquidity below + Negative Gamma (downside sweep favored).")
             elif abs(imb) > 0.20 and gex_score > 0:
-                st.warning("**RANGE / REJECTION (24h):** Nearby liquidity present, but Positive Gamma will dampen breakouts.")
+                st.warning("**RANGE / REJECTION:** Nearby liquidity present, but Positive Gamma will dampen breakouts.")
             else:
-                st.info(f"**NEUTRAL / PINNING (24h):** Balanced nearby liquidity. Price likely pinned near 24h Max Pain (`${mp_daily:,.0f}`).")
+                if hours_to_expiry > 8.0:
+                    st.info(f"**NEUTRAL / LOW EDGE:** Balanced nearby liquidity. Max Pain (`${mp_daily:,.0f}`) has **low gravitational weight** ({hours_to_expiry:.1f}h until settlement)—wait for clearer heatmap imbalance.")
+                else:
+                    st.info(f"**PINNING WINDOW ACTIVE ({hours_to_expiry:.1f}h left):** Balanced liquidity near settlement; price likely pinned toward 24h Max Pain (`${mp_daily:,.0f}`).")
+
+            st.divider()
+            st.subheader("Daily Log (Copy & Paste for Backtest)")
+            art_time = datetime.now(timezone(timedelta(hours=-3))).strftime("%Y-%m-%d %H:%M ART")
+            n_top_str = f"{near_top:.0f}" if near_top else "None"
+            n_bot_str = f"{near_bot:.0f}" if near_bot else "None"
+            
+            log_line = f"{art_time} | Spot: {spot:.2f} | MaxPain: {mp_daily:.0f} ({hours_to_expiry:.1f}h) | Bias: {imb:+.2f} | GEX: {gex_score:+.3f} | NearTop: {n_top_str} | NearBot: {n_bot_str}"
+            st.code(log_line, language="text")
 
         finally:
             if os.path.exists(tmp_path):
                 os.remove(tmp_path)
-
-          
