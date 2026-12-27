@@ -33,7 +33,7 @@ def get_img_b64(path: str) -> str:
 
 seal_b64 = get_img_b64(SEAL_PATH)
 seal_img_tag = (
-    f'<img src="data:image/png;base64,{seal_b64}" style="height:115px;border-radius:10px;border:1px solid rgba(245,158,11,0.35);object-fit:cover;" />'
+    f'<img src="data:image/png;base64,{seal_b64}" style="height:115px;border-radius:12px;border:1px solid #CBD5E1;object-fit:cover;box-shadow:0 4px 12px rgba(15,23,42,0.08);" />'
     if seal_b64
     else '<div style="font-size:3.2rem;">🦭📱</div>'
 )
@@ -41,31 +41,33 @@ seal_img_tag = (
 st.markdown(
     """
     <style>
-    .stApp { background-color: #0A0D12; color: #F1F5F9; }
+    .stApp { background-color: #F8FAFC; color: #0F172A; }
     header[data-testid="stHeader"] { background: transparent !important; }
     footer, #MainMenu { visibility: hidden; }
     .block-container { max-width: 1240px !important; padding-top: 1.4rem !important; }
     div[data-testid="stMetric"] {
-        background-color: #11161F;
-        border: 1px solid rgba(255, 255, 255, 0.09);
+        background-color: #FFFFFF;
+        border: 1px solid #E2E8F0;
         border-radius: 10px;
         padding: 0.85rem 1rem;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
     }
     .hero-box {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 1.2rem;
-        background: linear-gradient(135deg, #11161F 0%, #172030 100%);
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        border-left: 4px solid #F59E0B;
+        background: linear-gradient(135deg, #FFFFFF 0%, #F1F5F9 100%);
+        border: 1px solid #E2E8F0;
+        border-left: 5px solid #F59E0B;
         border-radius: 12px;
         padding: 1.0rem 1.4rem;
         margin-bottom: 1.1rem;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
     }
-    .hero-tag { color: #F59E0B; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
-    .hero-h1 { color: #F8FAFC; font-size: 1.55rem; font-weight: 700; margin: 0.2rem 0; }
-    .hero-p { color: #94A3B8; font-size: 0.86rem; margin: 0; }
+    .hero-tag { color: #D97706; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+    .hero-h1 { color: #0F172A; font-size: 1.55rem; font-weight: 700; margin: 0.2rem 0; }
+    .hero-p { color: #475569; font-size: 0.86rem; margin: 0; }
     </style>
     """,
     unsafe_allow_html=True,
@@ -217,3 +219,4 @@ if uploaded_file is not None:
         finally:
             if os.path.exists(tmp_path):
                 os.remove(tmp_path)
+   
