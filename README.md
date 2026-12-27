@@ -47,10 +47,13 @@ By aligning a **24h Liquidation Heatmap** with the **Immediate (24h) Options Exp
 
 ##  How to Use
 
-1. Open the **24-hour Liquidation Heatmap** on CoinGlass and take a screenshot or export the chart.
+## 🛠️ How to Use
+
+1. Open the **24-hour Liquidation Heatmap** on CoinGlass and select **Model 3** (recommended for cleaner, more stable structural liquidity walls with less short-term scalping noise), then export or screenshot the chart.
 2. Launch the web app and upload the image.
 3. Enter the **Top Price** and **Bottom Price** visible on the chart's right-hand Y-axis to calibrate the pixel-to-price scale.
 4. Review the **24h Gravity Bias**, **Near Magnets (±6%)**, **24h Max Pain**, and **GEX Regime**.
+
 
 ---
 
