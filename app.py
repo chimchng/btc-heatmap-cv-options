@@ -29,12 +29,12 @@ def get_session_and_rvol(symbol: str = "BTCUSDT") -> dict:
         session, session_weight = "London Session (Moderate)", 1.0
     else:
         session, session_weight = "Asia / Off-Hours (Range-Prone)", 0.8
-    url = "https://binance.com"
-    params = {"symbol": symbol, "interval": "1h", "limit": 337}
+    url = "https://kraken.com"
+    params = {"pair": "XBTUSD", "interval": 60}
     try:
-        res = requests.get(url, params=params, timeout=5).json()
-        projected_vol = float(res[-1][5]) / max(minute / 60.0, 0.15)
-        same_hour_vols = [float(res[i][5]) for i in range(len(res) - 25, -1, -24)]
+        res = requests.get(url, params=params, timeout=5).json()["result"]["XXBTZUSD"]
+        projected_vol = float(res[-1][6]) / max(minute / 60.0, 0.15)
+        same_hour_vols = [float(res[i][6]) for i in range(len(res) - 25, max(len(res) - 337, -1), -24)]
         avg_vol = sum(same_hour_vols) / len(same_hour_vols)
         rvol = round(projected_vol / avg_vol, 2) if avg_vol > 0 else 1.0
     except Exception:
@@ -185,6 +185,4 @@ if uploaded_file is not None:
             if os.path.exists(tmp_path):
                 os.remove(tmp_path)
 
-   
       
-        
