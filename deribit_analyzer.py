@@ -1,34 +1,59 @@
 import requests
 import pandas as pd
 
-DERIBIT_URL = "https://deribit.com"
+DERIBIT_BASE = "https://deribit.com"
+OKX_BASE = "https://okx.com"
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
     "Accept": "application/json"
 }
 
 def get_btc_index_price():
-    """Fetches the current BTC index price from Deribit public API."""
-    resp = requests.get(f"{DERIBIT_URL}/get_index_price?index_name=btc_usd", headers=HEADERS, timeout=10)
-    resp.raise_for_status()
-    return resp.json()["result"]["index_price"]
+    """Fetches current BTC spot price from Deribit, falling back to Coinbase if geo-blocked."""
+    try:
+        url = DERIBIT_BASE + "/get_index_price?index_name=btc_usd"
+        resp = requests.get(url, headers=HEADERS, timeout=8)
+        resp.raise_for_status()
+        return float(resp.json()["result"]["index_price"])
+    except Exception:
+        cb = requests.get("https://coinbase.com", timeout=8).json()
+        return float(cb["data"]["amount"])
 
 def get_options_chain():
-    """Fetches all active BTC options contracts and their open interest."""
-    resp = requests.get(f"{DERIBIT_URL}/get_book_summary_by_currency?currency=BTC&kind=option", headers=HEADERS, timeout=10)
-    resp.raise_for_status()
-    data = []
-    for item in resp.json()["result"]:
-        parts = item["instrument_name"].split("-")
-        if len(parts) == 4:
-            data.append({
-                "instrument": item["instrument_name"],
-                "expiry": parts[1],
-                "strike": float(parts[2]),
-                "type": parts[3], # 'C' (Call) or 'P' (Put)
-                "oi": item["open_interest"]
-            })
-    return pd.DataFrame(data)
+    """Fetches active BTC options OI from Deribit, falling back to OKX Options if geo-blocked."""
+    try:
+        url = DERIBIT_BASE + "/get_book_summary_by_currency?currency=BTC&kind=option"
+        resp = requests.get(url, headers=HEADERS, timeout=8)
+        resp.raise_for_status()
+        data = []
+        for item in resp.json()["result"]:
+            parts = item["instrument_name"].split("-")
+            if len(parts) == 4:
+                data.append({
+                    "instrument": item["instrument_name"],
+                    "expiry": parts[1],
+                    "strike": float(parts[2]),
+                    "type": parts[3],
+                    "oi": float(item["open_interest"])
+                })
+        return pd.DataFrame(data)
+    except Exception:
+        # Fallback to OKX Public Options API (works globally including US cloud servers)
+        okx_url = OKX_BASE + "/open-interest?instType=OPTION&uly=BTC-USD"
+        resp = requests.get(okx_url, headers=HEADERS, timeout=10).json()
+        data = []
+        for item in resp.get("data", []):
+            # Format: BTC-USD-261226-50000-C
+            parts = item["instId"].split("-")
+            if len(parts) == 5:
+                data.append({
+                    "instrument": item["instId"],
+                    "expiry": parts[2],
+                    "strike": float(parts[3]),
+                    "type": parts[4],
+                    "oi": float(item["oi"])
+                })
+        return pd.DataFrame(data)
 
 def calculate_max_pain(df, target_expiry=None):
     """Calculates the Max Pain strike price for the highest-OI expiration date."""
@@ -67,3 +92,5 @@ def estimate_net_gex_regime(df, spot_price):
     net_gex_score = (call_oi - put_oi) / (call_oi + put_oi + 1e-6)
     regime = "POSITIVE GAMMA (+GEX / Range-bound)" if net_gex_score > 0 else "NEGATIVE GAMMA (-GEX / Explosive)"
     return regime, round(net_gex_score, 3)
+    
+    
