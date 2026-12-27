@@ -45,10 +45,6 @@ By aligning a **24h Liquidation Heatmap** with the **Immediate (24h) Options Exp
 
 ---
 
-##  How to Use
-
-## 🛠️ How to Use
-
 ## 🛠️ How to Use
 
 1. Open the **Liquidation Heatmap** on CoinGlass and choose your setup based on market session:
