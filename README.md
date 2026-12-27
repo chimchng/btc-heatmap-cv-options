@@ -1,69 +1,76 @@
-# BTC Heatmap & Options Confluence Radar 📡
+# BTC 24h Liquidity & Options Confluence Radar 📡
 
 > [!TIP]
 > **🚀 Live Web App:** [Click here to open BTC Heatmap & Options Radar](https://btc-heatmap-cv-options-chim.streamlit.app/)
 
 
-An open-source quantitative analysis tool that combines **Computer Vision (OpenCV + Tesseract OCR)** on CoinGlass Liquidation Heatmaps with **live Deribit Options Chain data** (Max Pain & Gamma Exposure) to identify high-probability Bitcoin liquidity magnets and market maker hedging regimes.
 
 
 
----
-
-##  How the Strategy Works
-
-Instead of relying on a single indicator, this tool cross-references two key market forces:
-
-1. **The Fuel (Futures Liquidation Heatmap via Computer Vision):**
-   * Uses **Tesseract OCR** to automatically read the price scale from the right Y-axis of a CoinGlass screenshot.
-   * Uses **OpenCV (HSV color space)** to measure liquidity density above and below the current spot price, calculating a normalized **Imbalance Score (`-1.0` to `+1.0`)** and pinpointing the strongest upper and lower liquidity magnets.
-
-2. **The Steering Wheel (Deribit Options Market via Public API):**
-   * Fetches live BTC options open interest directly from Deribit's public endpoints (no API key required).
-   * Calculates **Max Pain** for the dominant expiration date.
-   * Estimates the **Net Gamma Exposure (GEX) Regime** around ±5% of spot price to determine whether options dealers will **amplify** a breakout (`-GEX`) or **dampen/reject** price at extremes (`+GEX`).
+An open-source quantitative market microstructure tool that combines **Computer Vision (OpenCV)** on 24h CoinGlass Liquidation Heatmaps with **live 24h Options Chain data** (Max Pain & Gamma Exposure) to identify high-probability intraday Bitcoin liquidity sweeps and dealer hedging regimes.
 
 ---
 
-##  Confluence Matrix
+##  Market Microstructure Theory Behind the Model
 
-| Heatmap Imbalance | Options Regime (GEX) | Expected Market Behavior |
+Short-term Bitcoin price action does not move at random; it gravitates toward pools of trapped leverage (**Futures**) and strikes where institutional market makers must neutralize their directional risk (**Options**). This tool models the interaction between those two forces over an aligned **24-hour intraday horizon**:
+
+### 1. The "Liquidity Magnet" Effect (Futures Market)
+In perpetual futures markets, thousands of traders operate with `10x–100x` leverage. Every leveraged position carries a forced liquidation price—effectively acting as a hidden market order waiting to be triggered.
+* **Why price hunts clusters:** Large participants and market makers require deep counterparty liquidity to fill size without suffering slippage. Bright liquidity bands on a heatmap represent guaranteed pools of executable volume.
+* **Proximity-Weighted Gravity Bias:** Inspired by gravitational pull, liquidity located `1%–2%` away from current spot price exerts significantly stronger intraday attraction than distant walls `8%–10%` away. The model weights pixel intensity inversely by percentage distance from spot to isolate realistic **24h Near Magnets (±6%)** from macro **Major Walls**.
+
+### 2. Dealer Delta Hedging & Max Pain (Options Market)
+While futures reveal where leveraged retail traders will get liquidated, options reveal how institutional **dealers** (option sellers) are mathematically forced to hedge their books:
+* **24h Max Pain (The Anchor):** As daily options approach expiration, dealer hedging flows create a gravitational pull toward the strike price where the maximum dollar value of Calls and Puts expire worthless—often pinning price near equilibrium by settlement.
+* **Gamma Exposure Regime (GEX — The Accelerator vs. Dampener):** Measures how aggressively dealers must buy or sell spot BTC as price moves:
+  * **Positive Gamma (`+GEX`):** Dealers sell into rallies and buy into dips to stay delta-neutral, **dampening volatility** and keeping price range-bound.
+  * **Negative Gamma (`-GEX`):** Dealers are forced to buy into rallies and sell into dips, **amplifying momentum** and fueling rapid liquidity cascades when a heatmap cluster is breached.
+
+### 3. Two-Stage Intraday Synthesis
+By aligning a **24h Liquidation Heatmap** with the **Immediate (24h) Options Expiration**, the system evaluates a two-step intraday sequence:
+1. **The Sweep:** Proximity-weighted liquidity + Negative Gamma (`-GEX`) identifies which side (`Upside Shorts` vs. `Downside Longs`) offers the path of least resistance for an intraday stop-hunt.
+2. **The Pin:** Once nearby liquidity is cleared, diminishing directional pressure allows **24h Max Pain** to pull price back toward balance into the daily close.
+
+---
+
+## 📊 24h Confluence Matrix
+
+| 24h Gravity Bias | Options Regime (GEX) | Expected Intraday Behavior |
 | :--- | :--- | :--- |
-| **Strong Above (`> +0.25`)** | **Negative Gamma (`-GEX`)** | **Bullish Squeeze:** Dealers must buy into rising prices, accelerating a sweep of short liquidations. |
-| **Strong Below (`< -0.25`)** | **Negative Gamma (`-GEX`)** | **Bearish Cascade:** Dealers sell into falling prices, accelerating a sweep of long liquidations. |
-| **Extreme (`> ±0.25`)** | **Positive Gamma (`+GEX`)** | **Range / Rejection:** Liquidity may be tested, but dealer hedging absorbs volatility and stalls the move. |
-| **Balanced (`-0.25` to `+0.25`)** | **Neutral** | **Mean Reversion:** Gravitational pull toward the active **Max Pain** strike. |
+| **Bullish (`> +0.20`)** | **Negative Gamma (`-GEX`)** | **Upside Sweep:** Nearby short liquidations + dealer buying pressure favor an upside squeeze. |
+| **Bearish (`< -0.20`)** | **Negative Gamma (`-GEX`)** | **Downside Sweep:** Nearby long liquidations + dealer selling pressure favor a downside cascade. |
+| **Extreme (`> ±0.20`)** | **Positive Gamma (`+GEX`)** | **Range / Rejection:** Nearby liquidity may be wicked, but dealer hedging absorbs breakouts. |
+| **Balanced (`-0.20` to `+0.20`)** | **Neutral** | **Mean Reversion / Pin:** Low directional edge; price tends to gravitate toward **24h Max Pain**. |
 
 ---
 
-##  How to Take a Valid Screenshot
+##  How to Use
 
-For the OCR engine to accurately calibrate the Y-axis price scale:
-1. Open the **Liquidation Heatmap** on CoinGlass.
-2. Crop the screenshot to include **only the chart area and the right-side price axis**.
-3. Exclude top navigation bars, bottom volume histograms, or date axes to prevent false number detections.
+1. Open the **24-hour Liquidation Heatmap** on CoinGlass and take a screenshot or export the chart.
+2. Launch the web app and upload the image.
+3. Enter the **Top Price** and **Bottom Price** visible on the chart's right-hand Y-axis to calibrate the pixel-to-price scale.
+4. Review the **24h Gravity Bias**, **Near Magnets (±6%)**, **24h Max Pain**, and **GEX Regime**.
 
 ---
 
-##  Local Installation & Usage
+##  Local Installation
 
 ```bash
 # 1. Clone the repository
 git clone https://github.com
 cd btc-heatmap-cv-options
 
-# 2. Install system OCR dependency (Ubuntu/Debian)
-sudo apt-get install tesseract-ocr
-
-# 3. Install Python dependencies
+# 2. Install Python dependencies
 pip install -r requirements.txt
 
-# 4. Run the Streamlit web interface
+# 3. Run the Streamlit app
 streamlit run app.py
 ```
 
 ---
 
-## ⚠️ Disclaimer
+## ⚠️ Disclaimer & Forward Testing Notice
 
-This software is provided for **educational and research purposes only**. Cryptocurrency derivatives and options trading carry substantial risk of loss. The signals generated by this tool are probabilistic estimates based on public market data and image processing, and should not be construed as financial or investment advice.
+This project is an experimental quantitative research tool provided for **educational purposes only**. Static heatmap snapshots do not reflect real-time order cancellations or off-exchange hedging flows. Always validate signals through forward testing and proper risk management—nothing here constitutes financial or investment advice.
+
