@@ -18,23 +18,23 @@ if uploaded_file is not None:
     with st.spinner("Fetching live BTC spot & multi-expiry options chain..."):
         spot = get_btc_index_price()
         df_options = get_options_chain()
-        expiries = sorted(df_options["expiry"].unique())
+        expiries = df_options.drop_duplicates("expiry")["expiry"].tolist()
 
     st.subheader("Y-Axis Price Calibration")
     c_top, c_bot = st.columns(2)
     price_top = c_top.number_input("Top Price on Chart ($)", value=float(round(spot * 1.15, -2)), step=500.0)
     price_bottom = c_bot.number_input("Bottom Price on Chart ($)", value=float(round(spot * 0.85, -2)), step=500.0)
 
-    # 1. Immediate (Nearest expiration: 1D / Today-Tomorrow)
+    # 1. Immediate (Nearest active expiration: 1D / Today-Tomorrow)
     nearest_exp = expiries[0]
-    mp_daily, _ = calculate_max_pain(df_options, nearest_exp)
+    mp_daily, _ = calculate_max_pain(df_options, nearest_exp, spot)
 
-    # 2. Short-Term / Weekly (3rd or 4th expiration in the chain, ~7 days out)
+    # 2. Short-Term / Weekly (~7 days out)
     weekly_exp = expiries[min(3, len(expiries) - 1)]
-    mp_weekly, _ = calculate_max_pain(df_options, weekly_exp)
+    mp_weekly, _ = calculate_max_pain(df_options, weekly_exp, spot)
 
     # 3. Macro / Dominant Monthly (Highest Open Interest across entire chain)
-    mp_macro, macro_exp = calculate_max_pain(df_options, None)
+    mp_macro, macro_exp = calculate_max_pain(df_options, None, spot)
 
     gex_regime, gex_score = estimate_net_gex_regime(df_options, spot)
 
@@ -114,6 +114,8 @@ if uploaded_file is not None:
         finally:
             if os.path.exists(tmp_path):
                 os.remove(tmp_path)
+
+        
       
                
            
