@@ -200,30 +200,6 @@ a.header-anchor { display: none !important; }
     padding: 0.20rem 0.55rem;
 }
 
-/* Radio & Input Controls */
-div[data-testid="stRadio"] label {
-    background: var(--surface) !important;
-    border: 1px solid var(--border) !important;
-    border-radius: 7px !important;
-    padding: 0.25rem 0.65rem !important;
-}
-div[data-testid="stRadio"] label:has(input:checked) {
-    background: #1C2432 !important;
-    border-color: var(--border-strong) !important;
-}
-div[data-testid="stRadio"] label p {
-    font-family: var(--font-mono) !important;
-    font-size: 0.72rem !important;
-    font-weight: 500 !important;
-    color: var(--text-muted) !important;
-}
-div[data-testid="stRadio"] label:has(input:checked) p {
-    color: var(--text) !important;
-}
-div[data-testid="stRadio"] div[role="radiogroup"] > label > div:first-child {
-    display: none !important;
-}
-
 /* Section Labels */
 .section-head {
     display: flex;
@@ -416,35 +392,33 @@ div[data-testid="stRadio"] div[role="radiogroup"] > label > div:first-child {
     color: var(--text-dim);
     text-align: left;
     padding: 0.55rem 0.7rem;
-border-top: none;
-border-left: none;
-border-right: none;
-border-bottom: 1px solid var(--border-strong);
+    border-bottom: 1px solid var(--border-strong);
 }
 .matrix-table td {
-padding: 0.6rem 0.7rem;
-border-bottom: 1px solid var(--border);
-color: var(--text-muted);
+    padding: 0.6rem 0.7rem;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-muted);
 }
 .matrix-table tr.active-row {
-background: rgba(245, 158, 11, 0.08);
+    background: rgba(245, 158, 11, 0.08);
 }
 .matrix-table tr.active-row td {
-color: var(--text);
-font-weight: 500;
+    color: var(--text);
+    font-weight: 500;
 }
 .matrix-table code {
-font-family: var(--font-mono);
-font-size: 0.73rem;
-background: rgba(255, 255, 255, 0.05);
-border: 1px solid var(--border);
-border-radius: 4px;
-padding: 0.08rem 0.35rem;
-color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 0.73rem;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.08rem 0.35rem;
+    color: var(--text);
 }
+
 .badge-sm {
-display: inline-block;
-font-family: var(--font-mono);
+    display: inline-block;
+    font-family: var(--font-mono);
 font-size: 0.68rem;
 font-weight: 600;
 border-radius: 5px;
@@ -493,19 +467,19 @@ SVG Charts & Visual Components
 ---------------------------------------------------------------------------
 
 def build_options_oi_svg(df_options: pd.DataFrame, target_expiry: str, spot: float, mp_daily: float) -> str:
-"""Renders a crisp interactive SVG bar chart of Calls vs Puts OI around spot."""
+"""Renders an SVG bar chart of Calls vs Puts OI around spot."""
 sub = df_options[
 (df_options["expiry"] == target_expiry)
 & (df_options["strike"] >= spot * 0.88)
 & (df_options["strike"] <= spot * 1.12)
 ].copy()
 if sub.empty:
-return 'No nearby strike OI data available for SVG chart.'
+return 'No nearby strike OI data available for chart.'
 grouped = sub.pivot_table(index="strike", columns="type", values="oi", aggfunc="sum", fill_value=0.0).sort_index()
 strikes = grouped.index.tolist()
-calls = grouped["C"].tolist() if "C" in grouped.columns else [0.0] * len(strikes)
-puts = grouped["P"].tolist() if "P" in grouped.columns else [0.0] * len(strikes)
 n = len(strikes)
+calls = grouped["C"].tolist() if "C" in grouped.columns else [0.0 for _ in range(n)]
+puts = grouped["P"].tolist() if "P" in grouped.columns else [0.0 for _ in range(n)]
 max_oi = max(max(calls, default=1.0), max(puts, default=1.0), 1.0)
 W, H = 560, 195
 pad_l, pad_r, pad_t, pad_b = 16, 16, 24, 32
@@ -515,12 +489,14 @@ plot_h = base_y - pad_t
 step_x = plot_w / max(n, 1)
 bar_w = max(2.0, min(11.0, step_x * 0.36))
 label_step = max(1, n // 7)
+first_strike = strikes[0]
+last_strike = strikes[-1]
 def strike_to_x(val: float):
-if val < strikes[0] or val > strikes[-1]:
+if val < first_strike or val > last_strike:
 return None
-if len(strikes) == 1:
+if n == 1:
 return pad_l + plot_w / 2.0
-ratio = (val - strikes[0]) / (strikes[-1] - strikes[0] + 1e-9)
+ratio = (val - first_strike) / (last_strike - first_strike + 1e-9)
 return pad_l + step_x * 0.5 + ratio * (plot_w - step_x)
 parts = [f'']
 parts.append(f'')
@@ -606,7 +582,8 @@ def render_footer() -> None:
 render_html(
 f"""
 
-{seal_avatar_html}Experimental quantitative research tool · Educational purposes only
+Experimental quantitative research tool · Educational purposes only
+{seal_avatar_html}BTC 24h Liquidity & Options Radar
 Not financial advice · Always validate via forward testing
 
 """
@@ -641,7 +618,7 @@ threshold = np.percentile(intensity_profile, 82)
 hot_indices = np.where(intensity_profile >= threshold)[0]
 gravity_above = 0.0
 gravity_below = 0.0
-hot_zones = []
+hot_zones = list()
 for idx in hot_indices:
 p = float(prices[idx])
 dist_pct = abs(p - spot) / spot
@@ -737,7 +714,7 @@ if now_utc >= next_expiry_utc:
 next_expiry_utc += timedelta(days=1)
 hours_to_expiry = (next_expiry_utc - now_utc).total_seconds() / 3600.0
 # Top Control Bar: Image Preview + Y-Axis Inputs
-left_ctrl, right_ctrl = st.columns([1.35, 1.0], gap="medium")
+left_ctrl, right_ctrl = st.columns((1.35, 1.0), gap="medium")
 with left_ctrl:
 st.image(file_obj, caption="Uploaded CoinGlass Heatmap", use_container_width=True)
 with right_ctrl:
@@ -828,7 +805,7 @@ f"""
 """
 )
 # 3. Two-Column Deep Dive: Liquidity Magnets + Options OI SVG Chart
-col_mag, col_oi = st.columns([1.0, 1.15], gap="medium")
+col_mag, col_oi = st.columns((1.0, 1.15), gap="medium")
 with col_mag:
 up_near_str = f"${near_top:,.0f} ({(near_top - spot)/spot:+.2%})" if near_top else "None within +6%"
 up_wall_str = f"${top_wall:,.0f} ({(top_wall - spot)/spot:+.2%})" if top_wall else "None detected"
@@ -923,9 +900,5 @@ f"Bias: {imb:+.2f} | GEX: {gex_score:+.3f} | NearTop: {n_top_str} | NearBot: {n_
 st.code(log_line, language="text")
 render_footer()
 
----
 
-             
-
-        
           
