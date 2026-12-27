@@ -2,9 +2,7 @@
 
 An open-source quantitative analysis tool that combines **Computer Vision (OpenCV + Tesseract OCR)** on CoinGlass Liquidation Heatmaps with **live Deribit Options Chain data** (Max Pain & Gamma Exposure) to identify high-probability Bitcoin liquidity magnets and market maker hedging regimes.
 
-[![Streamlit App](https://streamlit.io)](https://streamlit.app)
-![Python](https://shields.io)
-![License](https://shields.io)
+
 
 ---
 
