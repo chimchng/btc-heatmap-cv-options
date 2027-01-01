@@ -47,9 +47,9 @@ By aligning a **24h Liquidation Heatmap** with the **Immediate (24h) Options Exp
 
 ## 🛠️ How to Use
 
-1. Open the **Liquidation Heatmap** on CoinGlass and choose your setup based on market session:
-   * **General / Range Sessions (Asia, Europe, Weekends):** Select **Model 3 (24 hour)** for cleaner, more stable structural liquidity walls with less short-term noise.
-   * **Active Intraday / New York Session:** Select **Model 2 (12 hour)** to filter out stale liquidity from the previous day and capture fresh leveraged positions entering during high-volume hours.
+1. Open the **[BTC Liquidation Heatmap](https://www.coinglass.com/LiquidationHeatMap/BTC)** on CoinGlass and select a **24 hour** view (no account required):
+   * **Model 3 (24 hour):** Recommended default for cleaner, more stable structural liquidity walls with less short-term noise.
+   * **Model 2 (24 hour):** Alternative 24h view (note: shorter **12 hour** timeframes require a CoinGlass account, so 24h keeps the workflow accessible to everyone).
 2. Export or take a screenshot of the chart and upload it to the web app.
 3. Enter the **Top Price** and **Bottom Price** visible on the chart's right-hand Y-axis to calibrate the pixel-to-price scale.
 4. Review the **24h Gravity Bias**, **Near Magnets (±6%)**, **24h Max Pain**, and **GEX Regime**.
