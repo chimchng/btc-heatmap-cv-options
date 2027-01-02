@@ -100,6 +100,25 @@ def fmt_expiry_label(exp_str: str) -> str:
         return str(exp_str)
 
 
+def compute_hours_to_expiry(exp_str: str, now_utc: datetime) -> float:
+    """Hours until 08:00 UTC on selected_exp; falls back to next 08:00 UTC."""
+    try:
+        if exp_str.isdigit() and len(exp_str) == 6:
+            exp_dt = datetime.strptime(exp_str, "%y%m%d")
+        else:
+            exp_dt = datetime.strptime(exp_str, "%d%b%y")
+        exp_utc = exp_dt.replace(hour=8, minute=0, second=0, microsecond=0, tzinfo=timezone.utc)
+        hours = (exp_utc - now_utc).total_seconds() / 3600.0
+        if hours > 0:
+            return hours
+    except Exception:
+        pass
+    next_expiry_utc = now_utc.replace(hour=8, minute=0, second=0, microsecond=0)
+    if now_utc >= next_expiry_utc:
+        next_expiry_utc += timedelta(days=1)
+    return (next_expiry_utc - now_utc).total_seconds() / 3600.0
+
+
 def build_scenario_items(
     spot,
     mp_daily,
@@ -1133,10 +1152,6 @@ if df_options is None or df_options.empty:
 
 expiries = df_options.drop_duplicates("expiry")["expiry"].tolist()
 now_utc = datetime.now(timezone.utc)
-next_expiry_utc = now_utc.replace(hour=8, minute=0, second=0, microsecond=0)
-if now_utc >= next_expiry_utc:
-    next_expiry_utc += timedelta(days=1)
-hours_to_expiry = (next_expiry_utc - now_utc).total_seconds() / 3600.0
 
 raw_bytes = np.frombuffer(uploaded_file.getvalue(), dtype=np.uint8)
 img = cv2.imdecode(raw_bytes, cv2.IMREAD_COLOR)
@@ -1180,6 +1195,7 @@ if price_top <= price_bottom:
     st.stop()
 
 # Core calculations (preserved from origin/main)
+hours_to_expiry = compute_hours_to_expiry(selected_exp, now_utc)
 mp_daily, _ = calculate_max_pain(df_options, selected_exp, spot)
 gex_regime, gex_score = estimate_net_gex_regime(df_options, spot)
 selected_exp_label = fmt_expiry_label(selected_exp)
@@ -1214,7 +1230,7 @@ for idx in hot_indices:
     hot_zones.append((p, raw_weight, gravity_weight, dist_pct))
 
 raw_imb = (gravity_above - gravity_below) / (gravity_above + gravity_below + 1e-6)
-imb = round(raw_imb * market_ctx["conviction_factor"], 2)
+imb = round(max(-1.0, min(1.0, raw_imb * market_ctx["conviction_factor"])), 2)
 
 above_zones = [z for z in hot_zones if z[0] > spot]
 below_zones = [z for z in hot_zones if z[0] <= spot]
